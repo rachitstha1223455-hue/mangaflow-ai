@@ -190,8 +190,14 @@ test('short browser video render produces a playable WebM when MP4 conversion is
     renderVideoStudio();
   });
   const downloadPromise=page.waitForEvent('download',{timeout:20000});
-  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
-  const download=await downloadPromise;
+  let download;
+  try {
+    await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+    download=await downloadPromise;
+  } catch(error) {
+    const status=await page.locator('#videoStatus').textContent().catch(()=> 'status unavailable');
+    throw new Error('Video export did not produce a download. UI status: '+status+'. Original error: '+error.message);
+  }
   const file=fs.readFileSync(await download.path());
   expect(file.length).toBeGreaterThan(1000);
   expect(download.suggestedFilename()).toMatch(/\.webm$/);
