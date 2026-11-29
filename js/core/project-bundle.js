@@ -39,6 +39,20 @@
     u32(ev,0,0x06054b50);u16(ev,8,entries.length);u16(ev,10,entries.length);u32(ev,12,centralBytes);u32(ev,16,offset);u16(ev,20,0);
     return new Blob([...local,...central,end],{type:'application/zip'});
   }
+  async function assetsEqual(existing, incoming) {
+    if(!existing||!incoming||String(existing.id)!==String(incoming.id))return false;
+    if(String(existing.projectId||'default')!==String(incoming.projectId||'default'))return false;
+    if(String(existing.type||existing.blob&&existing.blob.type||'application/octet-stream')!==String(incoming.type||incoming.blob&&incoming.blob.type||'application/octet-stream'))return false;
+    if(String(existing.name||existing.id)!==String(incoming.name||incoming.id))return false;
+    const leftMetadata=existing.metadata&&typeof existing.metadata==='object'?existing.metadata:{};
+    const rightMetadata=incoming.metadata&&typeof incoming.metadata==='object'?incoming.metadata:{};
+    if(JSON.stringify(leftMetadata)!==JSON.stringify(rightMetadata))return false;
+    if(!existing.blob||!incoming.blob||existing.blob.size!==incoming.blob.size)return false;
+    const left=new Uint8Array(await existing.blob.arrayBuffer());
+    const right=new Uint8Array(await incoming.blob.arrayBuffer());
+    for(let i=0;i<left.length;i++)if(left[i]!==right[i])return false;
+    return true;
+  }
   async function readBundle(blob) {
     if(!blob||!blob.size||blob.size>MAX_BUNDLE_BYTES)throw new Error('Choose a valid portable bundle smaller than 500 MB.');
     const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),files=new Map();
@@ -75,5 +89,5 @@
     });
     return {state:manifest.state,assets,exportedAt:manifest.exportedAt||null};
   }
-  global.MangaFlowBundle={MAX_BUNDLE_BYTES,createBundle,readBundle};
+  global.MangaFlowBundle={MAX_BUNDLE_BYTES,createBundle,readBundle,assetsEqual};
 })(window);

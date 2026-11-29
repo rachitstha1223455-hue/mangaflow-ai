@@ -389,9 +389,15 @@ async function importPortableBundle(event){
  try{
   const bundle=await MangaFlowBundle.readBundle(file);
   const imported=MangaFlowProjects.normalizeState(MangaFlowProjects.parseBackupText(JSON.stringify(bundle.state)));
+  const assetsToWrite=[];
   for(const asset of bundle.assets){
    const existing=await MangaFlowStorage.getAsset(asset.id);
-   assetBackups.push({id:asset.id,record:existing||null});
+   if(existing){
+    if(!await MangaFlowBundle.assetsEqual(existing,asset))throw new Error('Import stopped: media ID '+asset.id+' already exists with different content. Existing media was left unchanged.');
+   }else assetsToWrite.push(asset);
+  }
+  for(const asset of assetsToWrite){
+   assetBackups.push({id:asset.id,record:null});
    assetsTouched=true;
    await MangaFlowStorage.putAsset(asset);
   }

@@ -47,3 +47,14 @@ test('rejects duplicate ZIP entry names before reading the manifest assets',asyn
  bytes.set(firstName,secondAssetOffset+30);
  await assert.rejects(()=>B.readBundle(new Blob([bytes])),/duplicate ZIP entry/);
 });
+
+test('recognizes identical existing media so repeated ZIP imports are safe',async()=>{
+ const original={id:'same-id',projectId:'demo',type:'image/png',name:'art.png',metadata:{prompt:'moon'},blob:new Blob(['same-bytes'],{type:'image/png'})};
+ const imported={...original,blob:new Blob(['same-bytes'],{type:'image/png'})};
+ assert.equal(await B.assetsEqual(original,imported),true);
+});
+test('detects conflicting media content or metadata for an existing ID',async()=>{
+ const original={id:'same-id',projectId:'demo',type:'image/png',name:'art.png',metadata:{prompt:'moon'},blob:new Blob(['original'],{type:'image/png'})};
+ assert.equal(await B.assetsEqual(original,{...original,blob:new Blob(['different'],{type:'image/png'})}),false);
+ assert.equal(await B.assetsEqual(original,{...original,metadata:{prompt:'sun'}}),false);
+});
