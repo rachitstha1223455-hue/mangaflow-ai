@@ -105,7 +105,7 @@ Do not merge to `main`, publish the release or begin APK packaging until the rel
 
 - [ ] Configure the image proxy endpoint and model in AI Settings; keep provider credentials on the server.
 - [ ] Generate a prompt using a scene and a character with locked visual details.
-- [ ] Generate artwork with each available aspect ratio: 16:9, 9:16, 1:1 and 3:4.
+- [ ] Generate artwork with each available aspect ratio: 3:2, 2:3, 1:1 and 3:4.
 - [ ] Confirm the provider accepts the requested dimensions; record any unsupported sizes rather than assuming compatibility.
 - [ ] Confirm the preview displays at its natural aspect ratio without mobile overflow.
 - [ ] Download the artwork and verify the filename extension matches its image format.
