@@ -476,7 +476,8 @@ test('Image Prompt Studio fits a 390px mobile viewport without horizontal overfl
 
 test('portable ZIP import is idempotent and refuses conflicting asset IDs without overwriting', async ({ page, browserName }) => {
   test.skip(browserName==='webkit','IndexedDB Blob collision behavior is covered on Chromium, Chrome and Edge CI.');
-  page.on('dialog',dialog=>dialog.accept());
+  const dialogs=[];
+  page.on('dialog',dialog=>{dialogs.push(dialog.message());dialog.accept();});
   await page.goto('/');
   const bundleBytes=await page.evaluate(async()=>{
     const state={projects:[{title:'Idempotent ZIP QA'}],characters:[],locations:[],props:[]};
@@ -506,11 +507,9 @@ test('portable ZIP import is idempotent and refuses conflicting asset IDs withou
     ]);
     return Array.from(new Uint8Array(await zip.arrayBuffer()));
   });
-  const dialogPromise=page.waitForEvent('dialog');
   await page.locator('#bundleFile').setInputFiles({name:'conflicting.zip',mimeType:'application/zip',buffer:Buffer.from(conflictBytes)});
-  const dialog=await dialogPromise;
-  expect(dialog.message()).toContain('already exists with different content');
-  await dialog.accept();
+  await expect.poll(()=>dialogs.length).toBe(3);
+  expect(dialogs[2]).toContain('already exists with different content');
   const after=await page.evaluate(async()=>{
     const asset=await MangaFlowStorage.getAsset('idempotent-asset');
     const state=JSON.parse(localStorage.getItem('manhwaFlowAI_v1'));
