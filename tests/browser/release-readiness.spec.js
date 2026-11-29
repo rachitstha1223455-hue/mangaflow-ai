@@ -222,6 +222,33 @@ test('short browser video render produces a playable WebM when MP4 conversion is
 });
 
 
+
+test('video export can be cancelled and a later export still succeeds', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  test.skip(testInfo.project.name!=='chromium','MediaRecorder cancellation is exercised in Chromium CI.');
+  await page.goto('/');
+  await page.getByRole('button',{name:/Video/}).click();
+  await page.evaluate(()=>{
+    const nativeIsTypeSupported=MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported=type=>type.includes('video/mp4')?false:nativeIsTypeSupported(type);
+    videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'Cancelable clip',duration:10});
+    renderVideoStudio();
+  });
+  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+  await expect(page.locator('#videoStatus')).toContainText('Rendering',{timeout:10000});
+  await page.getByRole('button',{name:'Cancel export'}).click();
+  await expect(page.locator('#videoStatus')).toHaveText('Video export cancelled.');
+  await page.evaluate(()=>{
+    videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'Retry clip',duration:1});
+    renderVideoStudio();
+  });
+  const downloadPromise=page.waitForEvent('download',{timeout:20000});
+  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  expect(fs.readFileSync(await download.path()).length).toBeGreaterThan(1000);
+});
+
 test('browser video export accepts structurally valid MP4 converter output', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   test.skip(testInfo.project.name!=='chromium','MediaRecorder canvas export is exercised in Chromium CI.');
