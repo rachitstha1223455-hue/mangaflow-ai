@@ -62,7 +62,7 @@ test('portable ZIP backup restores media blobs and project references', async ({
   await page.goto('/');
   await page.evaluate(async()=>{
     const blob=new Blob(['portable-test-image'],{type:'image/png'});
-    await MangaFlowStorage.putAsset({id:'qa-image-asset',projectId:'QA',blob,type:'image/png',name:'qa.png'});
+    await MangaFlowStorage.putAsset({id:'qa-image-asset',projectId:'Bundle QA',blob,type:'image/png',name:'qa.png'});
     localStorage.setItem('manhwaFlowAI_v1',JSON.stringify({projects:[{title:'Bundle QA',comicPages:[{title:'Page',panels:[{id:'P1',imageAssetId:'qa-image-asset'}]}]}],characters:[],locations:[],props:[]}));
   });
   await page.reload();
@@ -92,8 +92,8 @@ test('portable ZIP import rolls back overwritten and newly added media when proj
     await MangaFlowStorage.putAsset({id:'rollback-existing',projectId:'Original',blob:new Blob(['original-media'],{type:'image/png'}),type:'image/png',name:'original.png'});
     localStorage.setItem('manhwaFlowAI_v1',JSON.stringify({projects:[{title:'Original Project'}],characters:[],locations:[],props:[]}));
     const zip=await MangaFlowBundle.createBundle({projects:[{title:'Imported Project'}],characters:[],locations:[],props:[]},[
-      {id:'rollback-existing',projectId:'Imported',blob:new Blob(['replacement-media'],{type:'image/png'}),type:'image/png',name:'replacement.png'},
-      {id:'rollback-new',projectId:'Imported',blob:new Blob(['new-media'],{type:'image/png'}),type:'image/png',name:'new.png'}
+      {id:'rollback-existing',projectId:'Imported Project',blob:new Blob(['replacement-media'],{type:'image/png'}),type:'image/png',name:'replacement.png'},
+      {id:'rollback-new',projectId:'Imported Project',blob:new Blob(['new-media'],{type:'image/png'}),type:'image/png',name:'new.png'}
     ]);
     return Array.from(new Uint8Array(await zip.arrayBuffer()));
   });
@@ -482,7 +482,7 @@ test('portable ZIP import is idempotent and refuses conflicting asset IDs withou
   const bundleBytes=await page.evaluate(async()=>{
     const state={projects:[{title:'Idempotent ZIP QA'}],characters:[],locations:[],props:[]};
     const zip=await MangaFlowBundle.createBundle(state,[
-      {id:'idempotent-asset',projectId:'QA',type:'image/png',name:'stable.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'same artwork'},blob:new Blob(['same-image'],{type:'image/png'})}
+      {id:'idempotent-asset',projectId:'Idempotent ZIP QA',type:'image/png',name:'stable.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'same artwork'},blob:new Blob(['same-image'],{type:'image/png'})}
     ]);
     return Array.from(new Uint8Array(await zip.arrayBuffer()));
   });
@@ -503,7 +503,7 @@ test('portable ZIP import is idempotent and refuses conflicting asset IDs withou
 
   const conflictBytes=await page.evaluate(async()=>{
     const zip=await MangaFlowBundle.createBundle({projects:[{title:'Should Not Import'}],characters:[],locations:[],props:[]},[
-      {id:'idempotent-asset',projectId:'QA',type:'image/png',name:'different.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'different artwork'},blob:new Blob(['different-image'],{type:'image/png'})}
+      {id:'idempotent-asset',projectId:'Idempotent ZIP QA',type:'image/png',name:'different.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'different artwork'},blob:new Blob(['different-image'],{type:'image/png'})}
     ]);
     return Array.from(new Uint8Array(await zip.arrayBuffer()));
   });
