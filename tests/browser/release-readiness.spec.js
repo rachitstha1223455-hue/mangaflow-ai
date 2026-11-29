@@ -472,3 +472,50 @@ test('Image Prompt Studio fits a 390px mobile viewport without horizontal overfl
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+2);
   expect(dimensions.preview).toBeLessThanOrEqual(390);
 });
+
+
+test('portable ZIP import is idempotent and refuses conflicting asset IDs without overwriting', async ({ page, browserName }) => {
+  test.skip(browserName==='webkit','IndexedDB Blob collision behavior is covered on Chromium, Chrome and Edge CI.');
+  page.on('dialog',dialog=>dialog.accept());
+  await page.goto('/');
+  const bundleBytes=await page.evaluate(async()=>{
+    const state={projects:[{title:'Idempotent ZIP QA'}],characters:[],locations:[],props:[]};
+    const zip=await MangaFlowBundle.createBundle(state,[
+      {id:'idempotent-asset',projectId:'QA',type:'image/png',name:'stable.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'same artwork'},blob:new Blob(['same-image'],{type:'image/png'})}
+    ]);
+    return Array.from(new Uint8Array(await zip.arrayBuffer()));
+  });
+  const bundle=Buffer.from(bundleBytes);
+  for(let attempt=0;attempt<2;attempt++){
+    await page.locator('#bundleFile').setInputFiles({name:'idempotent.zip',mimeType:'application/zip',buffer:bundle});
+    await expect.poll(async()=>page.evaluate(async()=>{
+      const asset=await MangaFlowStorage.getAsset('idempotent-asset');
+      return asset?await asset.blob.text():null;
+    })).toBe('same-image');
+  }
+  const existing=await page.evaluate(async()=>{
+    const asset=await MangaFlowStorage.getAsset('idempotent-asset');
+    return {text:await asset.blob.text(),createdAt:asset.createdAt,metadata:asset.metadata};
+  });
+  expect(existing.text).toBe('same-image');
+  expect(existing.metadata).toEqual({prompt:'same artwork'});
+
+  const conflictBytes=await page.evaluate(async()=>{
+    const zip=await MangaFlowBundle.createBundle({projects:[{title:'Should Not Import'}],characters:[],locations:[],props:[]},[
+      {id:'idempotent-asset',projectId:'QA',type:'image/png',name:'different.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'different artwork'},blob:new Blob(['different-image'],{type:'image/png'})}
+    ]);
+    return Array.from(new Uint8Array(await zip.arrayBuffer()));
+  });
+  const dialogPromise=page.waitForEvent('dialog');
+  await page.locator('#bundleFile').setInputFiles({name:'conflicting.zip',mimeType:'application/zip',buffer:Buffer.from(conflictBytes)});
+  const dialog=await dialogPromise;
+  expect(dialog.message()).toContain('already exists with different content');
+  await dialog.accept();
+  const after=await page.evaluate(async()=>{
+    const asset=await MangaFlowStorage.getAsset('idempotent-asset');
+    const state=JSON.parse(localStorage.getItem('manhwaFlowAI_v1'));
+    return {text:await asset.blob.text(),title:state.projects[0].title};
+  });
+  expect(after.text).toBe('same-image');
+  expect(after.title).toBe('Idempotent ZIP QA');
+});
