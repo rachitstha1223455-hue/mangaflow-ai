@@ -7,9 +7,11 @@
   const $ = id => document.getElementById(id);
   const videoStatus = message => { if ($('videoStatus')) $('videoStatus').textContent = message; };
   function ensureTimeline() {
-    if (!global.videoTimeline || !global.MangaFlowVideo) global.videoTimeline = MangaFlowVideo.createTimeline();
-    global.videoTimeline = MangaFlowVideo.normalizeTimeline(global.videoTimeline);
-    return global.videoTimeline;
+    // index.html owns videoTimeline as a top-level lexical binding (let), not window.videoTimeline.
+    // Use that same binding so the editor, project save/load and export share one timeline.
+    if (typeof videoTimeline === 'undefined' || !global.MangaFlowVideo) videoTimeline = MangaFlowVideo.createTimeline();
+    videoTimeline = MangaFlowVideo.normalizeTimeline(videoTimeline);
+    return videoTimeline;
   }
   function projectEnd() { return MangaFlowVideo.duration(ensureTimeline()); }
   function clipAt(time) {
