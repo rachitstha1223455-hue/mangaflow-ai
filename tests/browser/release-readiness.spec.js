@@ -39,6 +39,23 @@ test('legacy JSON backup imports with compatible defaults', async ({ page }) => 
   expect(saved.projects[0].audioQueue).toEqual([]);
 });
 
+test('invalid JSON backup import preserves the existing saved project', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(()=>{
+    localStorage.setItem('manhwaFlowAI_v1',JSON.stringify({projects:[{title:'Keep Existing Project',story:'Do not overwrite'}],characters:[],locations:[],props:[]}));
+  });
+  await page.reload();
+  const dialogPromise=page.waitForEvent('dialog');
+  await page.locator('#importFile').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{ invalid json')});
+  const dialog=await dialogPromise;
+  expect(dialog.message()).toContain('valid JSON');
+  await dialog.accept();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('manhwaFlowAI_v1')));
+  expect(saved.projects).toHaveLength(1);
+  expect(saved.projects[0].title).toBe('Keep Existing Project');
+  expect(saved.projects[0].story).toBe('Do not overwrite');
+});
+
 test('portable ZIP backup restores media blobs and project references', async ({ page, browserName }) => {
   test.skip(browserName==='webkit','WebKit on the Linux CI runner has intermittent IndexedDB Blob transaction failures; media bundles are tested in Chromium, Chrome, Edge and Firefox.');
   page.on('dialog',dialog=>dialog.accept());
