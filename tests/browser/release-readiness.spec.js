@@ -246,7 +246,7 @@ test('browser video export accepts structurally valid MP4 converter output', asy
   const downloadPromise=page.waitForEvent('download',{timeout:20000});
   await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
   const download=await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
   await expect(page.locator('#videoStatus')).toContainText('Export complete: MP4');
   await expect(page.locator('#videoStatus')).toContainText('WebM was converted to MP4 locally');
   const file=fs.readFileSync(await download.path());
