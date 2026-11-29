@@ -268,7 +268,15 @@
     if(!MangaFlowVideo.isValidMp4(bytes))throw new Error('FFmpeg output is not a structurally valid MP4 container (ftyp, moov and mdat boxes are required).');
     return new Blob([bytes],{type:'video/mp4'});
   }
+  let videoExportActive=false, videoExportCancelRequested=false;
+  function cancelVideoExport() {
+    if(!videoExportActive)return;
+    videoExportCancelRequested=true;
+    videoStatus('Cancelling video export…');
+  }
   async function exportVideoWebM() {
+    if(videoExportActive){videoStatus('A video export is already running.');return;}
+    videoExportActive=true;videoExportCancelRequested=false;
     const t=ensureTimeline(),duration=projectEnd(),canvas=$('videoCanvas');
     if(!t.clips.length||duration<=0){videoStatus('Add video clips before exporting.');return}
     if(duration>MangaFlowVideo.LIMITS.renderSeconds){videoStatus('This browser renderer supports timelines up to 60 minutes. Split longer projects into separate parts.');return}
@@ -277,6 +285,7 @@
     let stream=null,audioContext=null,recorder=null,raf=0;
     try {
       await prepareVideoImages();
+      if(videoExportCancelRequested)throw new Error('Export cancelled by user.');
       stream=canvas.captureStream(t.fps);
       let audioDestination=null,scheduled=0;
       if(t.audioTracks.length&&(global.AudioContext||global.webkitAudioContext)) {
@@ -284,6 +293,7 @@
         audioDestination=audioContext.createMediaStreamDestination();
         for(const track of t.audioTracks) {
           if(!track.audioAssetId||track.muted||track.volume<=0)continue;
+          if(videoExportCancelRequested)throw new Error('Export cancelled by user.');
           const record=await MangaFlowStorage.getAsset(track.audioAssetId);if(!record||!record.blob)continue;
           const buffer=await audioContext.decodeAudioData(await record.blob.arrayBuffer());
           const trimStart=Math.min(buffer.duration,track.trimStart||0),trimEnd=track.trimEnd>trimStart?Math.min(buffer.duration,track.trimEnd):buffer.duration;
@@ -307,10 +317,11 @@
       const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('Video recording failed.'))});
       recorder.start(250);const started=performance.now();
       await new Promise((resolve,reject)=>{
-        const frame=now=>{if(recorder.state!=='recording'){reject(new Error('The browser stopped recording unexpectedly.'));return}const elapsed=(now-started)/1000;drawVideoFrame(Math.min(duration,elapsed));videoStatus('Rendering '+extension.toUpperCase()+': '+Math.min(100,Math.round(elapsed/duration*100))+'%');if(elapsed>=duration){recorder.stop();resolve()}else raf=requestAnimationFrame(frame)};
+        const frame=now=>{if(videoExportCancelRequested){if(recorder.state==='recording')recorder.stop();reject(new Error('Export cancelled by user.'));return}if(recorder.state!=='recording'){reject(new Error('The browser stopped recording unexpectedly.'));return}const elapsed=(now-started)/1000;drawVideoFrame(Math.min(duration,elapsed));videoStatus('Rendering '+extension.toUpperCase()+': '+Math.min(100,Math.round(elapsed/duration*100))+'%');if(elapsed>=duration){recorder.stop();resolve()}else raf=requestAnimationFrame(frame)};
         raf=requestAnimationFrame(frame);
       });
       await stopped;
+      if(videoExportCancelRequested)throw new Error('Export cancelled by user.');
       if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
       if(audioContext){await audioContext.close();audioContext=null;}
       let blob=new Blob(chunks,{type:recorder.mimeType||mime||(isMp4?'video/mp4':'video/webm')});
@@ -319,14 +330,14 @@
       let finalExtension=extension,conversionNote=isMp4?'Native MP4 recording was supported by this browser.':'';
       if(!isMp4){
         videoStatus('This browser records WebM. Loading the optional FFmpeg WebAssembly converter to create MP4 (first use downloads about 30 MB)…');
-        try{blob=await convertWebMToMp4(blob);finalExtension='mp4';conversionNote='WebM was converted to MP4 locally in your browser using FFmpeg WebAssembly.'}
+        try{blob=await convertWebMToMp4(blob);if(videoExportCancelRequested)throw new Error('Export cancelled by user.');finalExtension='mp4';conversionNote='WebM was converted to MP4 locally in your browser using FFmpeg WebAssembly.'}
         catch(error){conversionNote='MP4 conversion was unavailable: '+error.message+' The original WebM was saved instead.'}
       }
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mangaflow-video.'+finalExtension;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       videoStatus('Export complete: '+finalExtension.toUpperCase()+' video ('+(blob.size/1024/1024).toFixed(1)+' MB). Audio tracks included: '+scheduled+'. '+conversionNote);
       drawVideoFrame(0);
-    } catch(error) { videoStatus('Video export failed: '+error.message); }
-    finally { if(raf)cancelAnimationFrame(raf);if(recorder&&recorder.state==='recording')try{recorder.stop()}catch(e){}if(stream)stream.getTracks().forEach(track=>track.stop());if(audioContext)try{await audioContext.close()}catch(e){} }
+    } catch(error) { videoStatus(error.message==='Export cancelled by user.'?'Video export cancelled.':'Video export failed: '+error.message); }
+    finally { if(raf)cancelAnimationFrame(raf);if(recorder&&recorder.state==='recording')try{recorder.stop()}catch(e){}if(stream)stream.getTracks().forEach(track=>track.stop());if(audioContext)try{await audioContext.close()}catch(e){}videoExportActive=false;videoExportCancelRequested=false; }
   }
   function setVideoMasterVolume(value){const t=ensureTimeline();t.masterVolume=Math.max(0,Math.min(1,Number(value)||0));videoTimeline=t;if($('videoMasterVolumeLabel'))$('videoMasterVolumeLabel').textContent=Math.round(t.masterVolume*100)+'%';}
   async function renderAudioWaveforms(){
@@ -364,5 +375,5 @@
     }
   }
   function exportVideoJSON(){downloadText('mangaflow-video-timeline.json',JSON.stringify(MangaFlowVideo.normalizeTimeline(ensureTimeline()),null,2))}
-  Object.assign(global,{renderVideoStudio,addVideoScenes,addVideoComicPages,addVideoAudioQueue,addComicCaptions,addVideoCaption,updateVideoClip,removeVideoClip,moveVideoClip,updateVideoCaption,removeVideoCaption,updateVideoAudio,removeVideoAudio,setVideoResolution,setVideoMasterVolume,seekVideoPreview,playVideoPreview,pauseVideoPreview,exportVideoSubtitles,exportVideoWebM,exportVideoJSON});
+  Object.assign(global,{renderVideoStudio,addVideoScenes,addVideoComicPages,addVideoAudioQueue,addComicCaptions,addVideoCaption,updateVideoClip,removeVideoClip,moveVideoClip,updateVideoCaption,removeVideoCaption,updateVideoAudio,removeVideoAudio,setVideoResolution,setVideoMasterVolume,seekVideoPreview,playVideoPreview,pauseVideoPreview,exportVideoSubtitles,exportVideoWebM,cancelVideoExport,exportVideoJSON});
 })(window);
