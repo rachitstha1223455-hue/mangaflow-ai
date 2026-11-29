@@ -94,7 +94,8 @@ test('image generation accepts a valid URL image response and validates its cont
 test('image generation rejects non-image URL downloads and failed image URLs', async () => {
   const originalFetch=global.fetch;
   try {
-    global.fetch=async(_url)=>({ok:true,status:200,headers:{get:()=> 'text/html'},blob:async()=>new Blob(['not an image'],{type:'text/html'})});
+    let nonImageCalls=0;
+    global.fetch=async()=>{nonImageCalls++;return nonImageCalls===1?imageResponse({data:[{url:'https://cdn.example/not-image'}]}):{ok:true,status:200,headers:{get:()=> 'text/html'},blob:async()=>new Blob(['not an image'],{type:'text/html'})};};
     await assert.rejects(()=>AI.generateImage('prompt',{imageEndpoint:'https://image.example/generate',imageModel:'image-model'}),/unsupported content type/);
     let calls=0;
     global.fetch=async()=>{calls++;return calls===1?imageResponse({data:[{url:'https://cdn.example/art.png'}]}):{ok:false,status:502,headers:{get:()=> 'image/png'}};};
