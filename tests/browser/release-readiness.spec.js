@@ -145,15 +145,25 @@ test('large artwork and audio blobs survive a browser restart in IndexedDB', asy
   expect(sizes).toEqual([8*1024*1024,8*1024*1024]);
 });
 
-test('service worker supports offline reopening after first installation', async ({ page, context, browserName }) => {
+test('service worker restores the working app shell and saved projects offline', async ({ page, context, browserName }) => {
   test.skip(browserName==='webkit','WebKit on the Linux CI runner fails offline reload internally; offline reopening is tested in Chromium, Chrome, Edge and Firefox.');
+  const pageErrors=[];
+  page.on('pageerror',error=>pageErrors.push(error.message));
   await page.goto('/');
-  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await page.evaluate(async()=>{
+    localStorage.setItem('manhwaFlowAI_v1',JSON.stringify({projects:[{title:'Offline Saved Project',story:'Saved before disconnect'}],characters:[],locations:[],props:[]}));
+    await navigator.serviceWorker.ready;
+  });
   await page.reload();
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{timeout:15000});
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('#home')).toBeVisible();
+  await page.locator('[data-page="projects"]').click();
+  await expect(page.locator('#projectList')).toContainText('Offline Saved Project');
+  await page.locator('[data-page="story"]').click();
+  await expect(page.locator('#storyTitle')).toBeVisible();
+  expect(pageErrors).toEqual([]);
   await context.setOffline(false);
 });
 
