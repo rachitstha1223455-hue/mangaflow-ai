@@ -70,6 +70,7 @@ test('portable ZIP backup restores media blobs and project references', async ({
   await page.locator('[data-page="projects"]').click();
   await page.getByRole('button',{name:/Export portable bundle/}).click();
   const download=await downloadPromise;
+  await expect(page.locator('#storageStatus')).toContainText('1 media assets');
   const buffer=fs.readFileSync(await download.path());
   await page.evaluate(async()=>{
     await MangaFlowStorage.deleteAsset('qa-image-asset');
