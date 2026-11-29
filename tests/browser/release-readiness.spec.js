@@ -220,3 +220,35 @@ test('short browser video render produces a playable WebM when MP4 conversion is
   expect(playback.width).toBeGreaterThan(0);
   expect(playback.height).toBeGreaterThan(0);
 });
+
+
+test('browser video export accepts structurally valid MP4 converter output', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  test.skip(testInfo.project.name!=='chromium','MediaRecorder canvas export is exercised in Chromium CI.');
+  await page.addInitScript(()=>{
+    const box=(type,payload)=>{const bytes=new Uint8Array(8+payload.length);new DataView(bytes.buffer).setUint32(0,bytes.length,false);for(let i=0;i<4;i++)bytes[4+i]=type.charCodeAt(i);bytes.set(payload,8);return bytes;};
+    const parts=[box('ftyp',[0x69,0x73,0x6f,0x6d,0,0,0,0]),box('moov',[1,2,3,4]),box('mdat',[5,6,7,8])];
+    const mp4=new Uint8Array(parts.reduce((sum,part)=>sum+part.length,0));
+    let offset=0;for(const part of parts){mp4.set(part,offset);offset+=part.length;}
+    window.FFmpegWASM={
+      FFmpeg:class{on(){}async load(){}async writeFile(){}async exec(){}async readFile(){return mp4;}},
+      toBlobURL:async url=>url
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:/Video/}).click();
+  await page.evaluate(()=>{
+    const nativeIsTypeSupported=MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported=type=>type.includes('video/mp4')?false:nativeIsTypeSupported(type);
+    videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'MP4 QA clip',visual:'MP4 converter contract test',duration:1});
+    renderVideoStudio();
+  });
+  const downloadPromise=page.waitForEvent('download',{timeout:20000});
+  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  await expect(page.locator('#videoStatus')).toContainText('Export complete: MP4');
+  await expect(page.locator('#videoStatus')).toContainText('WebM was converted to MP4 locally');
+  const file=fs.readFileSync(await download.path());
+  expect(file.length).toBeGreaterThan(24);
+});
