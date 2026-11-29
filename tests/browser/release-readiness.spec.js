@@ -312,7 +312,7 @@ test('real FFmpeg WebAssembly converts WebM to a playable MP4 (opt-in)', async (
   const downloadPromise=page.waitForEvent('download',{timeout:210000});
   await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
   const download=await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
   await expect(page.locator('#videoStatus')).toContainText('Export complete: MP4',{timeout:30000});
   const file=fs.readFileSync(await download.path());
   expect(file.length).toBeGreaterThan(1000);
