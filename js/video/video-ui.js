@@ -320,7 +320,7 @@
         try{blob=await convertWebMToMp4(blob);finalExtension='mp4';conversionNote='WebM was converted to MP4 locally in your browser using FFmpeg WebAssembly.'}
         catch(error){conversionNote='MP4 conversion was unavailable: '+error.message+' The original WebM was saved instead.'}
       }
-      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mangaflow-video.'+finalExtension;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mangaflow-video.'+finalExtension;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       videoStatus('Export complete: '+finalExtension.toUpperCase()+' video ('+(blob.size/1024/1024).toFixed(1)+' MB). Audio tracks included: '+scheduled+'. '+conversionNote);
       drawVideoFrame(0);
     } catch(error) { videoStatus('Video export failed: '+error.message); }
