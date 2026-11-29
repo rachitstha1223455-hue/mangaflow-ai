@@ -5,13 +5,15 @@ require('./project-bundle.js');
 const B=global.MangaFlowBundle;
 test('round-trips project metadata and binary media in a portable ZIP',async()=>{
  const state={projects:[{title:'Demo',comicPages:[{panels:[{imageAssetId:'image-1'}]}]}]};
- const assets=[{id:'image-1',projectId:'Demo',type:'image/png',name:'art.png',blob:new Blob(['binary-art'])},{id:'audio-1',type:'audio/mpeg',name:'voice.mp3',blob:new Blob(['binary-audio'])}];
+ const assets=[{id:'image-1',projectId:'Demo',type:'image/png',name:'art.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{source:'Image Prompt Studio',prompt:'A moonlit city',aspectRatio:'2:3 portrait'},blob:new Blob(['binary-art'])},{id:'audio-1',type:'audio/mpeg',name:'voice.mp3',blob:new Blob(['binary-audio'])}];
  const zip=await B.createBundle(state,assets);
  assert.equal(zip.type,'application/zip');
  const result=await B.readBundle(zip);
  assert.equal(result.state.projects[0].title,'Demo');
  assert.equal(result.assets.length,2);
  assert.equal(await result.assets[0].blob.text(),'binary-art');
+ assert.equal(result.assets[0].createdAt,'2026-11-29T10:00:00.000Z');
+ assert.deepEqual(result.assets[0].metadata,{source:'Image Prompt Studio',prompt:'A moonlit city',aspectRatio:'2:3 portrait'});
  assert.equal(await result.assets[1].blob.text(),'binary-audio');
 });
 test('rejects invalid or corrupted portable bundles',async()=>{

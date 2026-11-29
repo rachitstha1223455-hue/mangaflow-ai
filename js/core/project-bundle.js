@@ -19,7 +19,7 @@
       total+=bytes.byteLength;
       if(total>MAX_BUNDLE_BYTES)throw new Error('Portable bundle exceeds the 500 MB limit. Export fewer media files at a time.');
       const name='assets/'+String(i+1).padStart(5,'0')+'.bin';
-      manifest.assets.push({id:String(asset.id),projectId:String(asset.projectId||'default'),type:String(asset.type||asset.blob.type||'application/octet-stream'),name:String(asset.name||asset.id),path:name,size:bytes.byteLength});
+      manifest.assets.push({id:String(asset.id),projectId:String(asset.projectId||'default'),type:String(asset.type||asset.blob.type||'application/octet-stream'),name:String(asset.name||asset.id),path:name,size:bytes.byteLength,createdAt:asset.createdAt||null,metadata:asset.metadata&&typeof asset.metadata==='object'?asset.metadata:{}});
       entries.push({name,bytes});
     }
     entries[0].bytes=encoder.encode(JSON.stringify(manifest));
@@ -71,7 +71,7 @@
       if(data.byteLength!==meta.size)throw new Error('Media size check failed: '+meta.name);
       const type=String(meta.type||'application/octet-stream');
       if(type.length>128)throw new Error('Portable bundle contains an invalid media type.');
-      return {id:meta.id,projectId:String(meta.projectId||'default'),type,name:String(meta.name||meta.id),blob:new Blob([data],{type})};
+      return {id:meta.id,projectId:String(meta.projectId||'default'),type,name:String(meta.name||meta.id),createdAt:meta.createdAt||undefined,metadata:meta.metadata&&typeof meta.metadata==='object'&&!Array.isArray(meta.metadata)?meta.metadata:{},blob:new Blob([data],{type})};
     });
     return {state:manifest.state,assets,exportedAt:manifest.exportedAt||null};
   }
