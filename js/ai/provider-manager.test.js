@@ -50,7 +50,7 @@ test('image generation sends configured model, prompt and aspect-ratio dimension
   const originalFetch=global.fetch;let sent;
   global.fetch=async(_url,options)=>{sent=JSON.parse(options.body);return imageResponse({data:[{b64_json:pngBase64}]});};
   try {
-    const result=await AI.generateImage('cinematic mountain scene',{imageEndpoint:'https://image.example/generate',imageModel:'manga-image-v2',timeoutMs:5000},null,{ratio:'16:9 landscape'});
+    const result=await AI.generateImage('cinematic mountain scene',{imageEndpoint:'https://image.example/generate',imageModel:'manga-image-v2',timeoutMs:5000},null,{ratio:'3:2 landscape'});
     assert.equal(sent.model,'manga-image-v2');
     assert.equal(sent.prompt,'cinematic mountain scene');
     assert.equal(sent.size,'1536x1024');
@@ -62,7 +62,7 @@ test('image generation maps all supported aspect ratios', async () => {
   const originalFetch=global.fetch;const sizes=[];
   global.fetch=async(_url,options)=>{sizes.push(JSON.parse(options.body).size);return imageResponse({data:[{b64_json:pngBase64}]});};
   try {
-    for(const [ratio,size] of [['16:9 landscape','1536x1024'],['9:16 portrait','1024x1536'],['1:1 square','1024x1024'],['3:4 portrait','1024x1365']]) {
+    for(const [ratio,size] of [['3:2 landscape','1536x1024'],['2:3 portrait','1024x1536'],['1:1 square','1024x1024'],['3:4 portrait','1024x1365']]) {
       const result=await AI.generateImage('prompt',{imageEndpoint:'https://image.example/generate',imageModel:'image-model'},null,{ratio});
       assert.equal(result.size,size);
     }

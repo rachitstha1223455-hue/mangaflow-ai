@@ -126,12 +126,12 @@
     if (!text) throw new Error('Create an image prompt before generating artwork.');
     if (!config.imageEndpoint || !config.imageModel) throw new Error('Configure an image-generation proxy endpoint and model in AI Settings first.');
     const sizes = {
-      '16:9 landscape':'1536x1024',
-      '9:16 portrait':'1024x1536',
+      '3:2 landscape':'1536x1024',
+      '2:3 portrait':'1024x1536',
       '1:1 square':'1024x1024',
       '3:4 portrait':'1024x1365'
     };
-    const ratio=options&&sizes[options.ratio]?options.ratio:'9:16 portrait';
+    const ratio=options&&sizes[options.ratio]?options.ratio:'2:3 portrait';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(config.timeoutMs, 90000));
     try {

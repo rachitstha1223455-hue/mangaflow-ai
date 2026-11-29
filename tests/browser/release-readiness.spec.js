@@ -405,7 +405,7 @@ test('Image Prompt Studio generates a preview, downloads artwork and persists it
   await page.goto('/');
   await page.locator('[data-page="prompts"]').click();
   await page.locator('#visualScene').fill('A lone hero overlooking a moonlit city.');
-  await page.locator('#ratio').selectOption('16:9 landscape');
+  await page.locator('#ratio').selectOption('3:2 landscape');
   await page.getByRole('button',{name:'Generate image prompt'}).click();
   await page.getByRole('button',{name:'Generate image',exact:true}).click();
   await expect(page.locator('#imagePreview')).toBeVisible();
