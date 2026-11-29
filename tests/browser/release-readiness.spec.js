@@ -89,7 +89,7 @@ test('portable ZIP import rolls back newly added media when project save fails a
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/');
   const bytes=await page.evaluate(async()=>{
-    const existing={id:'rollback-existing',projectId:'Imported Project',blob:new Blob(['original-media'],{type:'image/png'}),type:'image/png',name:'original.png'};
+    const existing={id:'rollback-existing',projectId:'Imported Project',blob:new Blob(['original-media'],{type:'image/png'}),type:'image/png',name:'original.png',createdAt:'2026-11-29T10:00:00.000Z'};
     await MangaFlowStorage.putAsset(existing);
     localStorage.setItem('manhwaFlowAI_v1',JSON.stringify({projects:[{title:'Original Project'}],characters:[],locations:[],props:[]}));
     const zip=await MangaFlowBundle.createBundle({projects:[{title:'Imported Project'}],characters:[],locations:[],props:[]},[
