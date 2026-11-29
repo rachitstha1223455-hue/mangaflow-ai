@@ -182,6 +182,10 @@ test('short browser video render produces a playable WebM when MP4 conversion is
   await page.goto('/');
   await page.getByRole('button',{name:/Video/}).click();
   await page.evaluate(()=>{
+    const nativeIsTypeSupported=MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported=type=>type.includes('video/mp4')?false:nativeIsTypeSupported(type);
+  });
+  await page.evaluate(()=>{
     videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'QA clip',visual:'Short automated browser test',duration:1});
     renderVideoStudio();
   });
