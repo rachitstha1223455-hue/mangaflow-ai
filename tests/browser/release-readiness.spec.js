@@ -290,3 +290,48 @@ test('browser video export accepts structurally valid MP4 converter output', asy
   const file=fs.readFileSync(await download.path());
   expect(file.length).toBeGreaterThan(24);
 });
+
+
+test('real FFmpeg WebAssembly converts WebM to a playable MP4 (opt-in)', async ({ page }, testInfo) => {
+  test.skip(process.env.MANGAFLOW_REAL_FFMPEG!=='1','Set MANGAFLOW_REAL_FFMPEG=1 to download and run the real FFmpeg WebAssembly converter.');
+  test.skip(testInfo.project.name!=='chromium','Real FFmpeg conversion is exercised in Chromium only.');
+  test.setTimeout(240000);
+  await page.goto('/');
+  await page.getByRole('button',{name:/Video/}).click();
+  const canPlayH264=await page.evaluate(()=>{
+    const video=document.createElement('video');
+    return !!video.canPlayType('video/mp4; codecs="avc1.42E01E"');
+  });
+  test.skip(!canPlayH264,'This Chromium build does not advertise H.264 MP4 playback.');
+  await page.evaluate(()=>{
+    const nativeIsTypeSupported=MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported=type=>type.includes('video/mp4')?false:nativeIsTypeSupported(type);
+    videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'Real FFmpeg integration',visual:'Actual WebM to H.264 MP4 conversion',duration:1});
+    renderVideoStudio();
+  });
+  const downloadPromise=page.waitForEvent('download',{timeout:210000});
+  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  await expect(page.locator('#videoStatus')).toContainText('Export complete: MP4',{timeout:30000});
+  const file=fs.readFileSync(await download.path());
+  expect(file.length).toBeGreaterThan(1000);
+  const playback=await page.evaluate(async base64=>{
+    const binary=atob(base64),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const video=document.createElement('video');
+    video.muted=true;video.playsInline=true;
+    const url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+    try{
+      const metadata=new Promise((resolve,reject)=>{
+        video.onloadedmetadata=()=>resolve({duration:video.duration,width:video.videoWidth,height:video.videoHeight});
+        video.onerror=()=>reject(new Error('Browser could not decode the real FFmpeg MP4 output.'));
+      });
+      video.src=url;
+      return await metadata;
+    }finally{URL.revokeObjectURL(url);}
+  },file.toString('base64'));
+  expect(playback.duration).toBeGreaterThan(0);
+  expect(playback.width).toBeGreaterThan(0);
+  expect(playback.height).toBeGreaterThan(0);
+});
