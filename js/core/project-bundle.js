@@ -8,8 +8,41 @@
   function crc32(bytes) { let crc=0xffffffff; for(const b of bytes)crc=crcTable[(crc^b)&255]^(crc>>>8); return (crc^0xffffffff)>>>0; }
   function u16(view,offset,value){view.setUint16(offset,value,true)}
   function u32(view,offset,value){view.setUint32(offset,value>>>0,true)}
+  function referencedAssetIds(state) {
+    const ids = new Set();
+    const add = value => { if (typeof value === 'string' && value.trim()) ids.add(value.trim()); };
+    const projects = state && Array.isArray(state.projects) ? state.projects : [];
+    for (const project of projects) {
+      for (const page of Array.isArray(project && project.comicPages) ? project.comicPages : []) {
+        for (const panel of Array.isArray(page && page.panels) ? page.panels : []) add(panel && panel.imageAssetId);
+      }
+      for (const item of Array.isArray(project && project.audioQueue) ? project.audioQueue : []) add(item && item.audioAssetId);
+      const timeline = project && project.videoTimeline || {};
+      for (const clip of Array.isArray(timeline.clips) ? timeline.clips : []) add(clip && clip.imageAssetId);
+      for (const track of Array.isArray(timeline.audioTracks) ? timeline.audioTracks : []) add(track && track.audioAssetId);
+    }
+    return ids;
+  }
+  function validateAssetReferences(state, assets) {
+    const available = new Set((Array.isArray(assets) ? assets : []).filter(asset => asset && asset.id).map(asset => String(asset.id)));
+    const missing = Array.from(referencedAssetIds(state)).filter(id => !available.has(id));
+    if (missing.length) throw new Error('Project data references missing media assets: ' + missing.slice(0, 10).join(', ') + (missing.length > 10 ? '…' : ''));
+    return true;
+  }
+  function assetsForState(state, assets) {
+    const projects = state && Array.isArray(state.projects) ? state.projects : [];
+    const projectIds = new Set(['default']);
+    for (const project of projects) {
+      for (const key of ['title', 'storyTitle', 'projectName']) {
+        const value = project && project[key];
+        if (typeof value === 'string' && value.trim()) projectIds.add(value.trim());
+      }
+    }
+    return (Array.isArray(assets) ? assets : []).filter(asset => asset && asset.id && asset.blob && projectIds.has(String(asset.projectId || 'default')));
+  }
   async function createBundle(state, assets) {
-    const list=Array.isArray(assets)?assets.filter(a=>a&&a.id&&a.blob):[];
+    const list=assetsForState(state, assets);
+    validateAssetReferences(state, list);
     const entries=[];
     const manifest={format:'MangaFlow portable project bundle',version:1,exportedAt:new Date().toISOString(),state,assets:[]};
     entries.push({name:'mangaflow-bundle.json',bytes:encoder.encode(JSON.stringify(manifest))});
@@ -93,7 +126,8 @@
       if(type.length>128)throw new Error('Portable bundle contains an invalid media type.');
       return {id:meta.id,projectId:String(meta.projectId||'default'),type,name:String(meta.name||meta.id),createdAt:meta.createdAt||undefined,metadata:meta.metadata&&typeof meta.metadata==='object'&&!Array.isArray(meta.metadata)?meta.metadata:{},blob:new Blob([data],{type})};
     });
+    validateAssetReferences(manifest.state, assets);
     return {state:manifest.state,assets,exportedAt:manifest.exportedAt||null};
   }
-  global.MangaFlowBundle={MAX_BUNDLE_BYTES,createBundle,readBundle,assetsEqual};
+  global.MangaFlowBundle={MAX_BUNDLE_BYTES,createBundle,readBundle,assetsEqual,assetsForState,referencedAssetIds,validateAssetReferences};
 })(window);
