@@ -175,6 +175,17 @@ test('storyboard artwork, narration audio and subtitles form a persistent video 
   expect(restored).toEqual({title:'Pipeline QA',clips:2,audio:1,image:'artwork-bytes',voice:'audio-bytes'});
 });
 
+test('browser export refuses timelines longer than the one-hour render limit', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:/Video/}).click();
+  await page.evaluate(()=>{
+    videoTimeline=MangaFlowVideo.addClip(MangaFlowVideo.createTimeline(),{title:'Beyond limit',startTime:3600,duration:10});
+    renderVideoStudio();
+  });
+  await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
+  await expect(page.locator('#videoStatus')).toHaveText('This browser renderer supports timelines up to 60 minutes. Split longer projects into separate parts.');
+});
+
 test('short browser video render produces a playable WebM when MP4 conversion is unavailable', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   test.skip(testInfo.project.name!=='chromium','MediaRecorder canvas export is exercised in Chromium CI.');
