@@ -502,7 +502,7 @@ test('portable ZIP import is idempotent and refuses conflicting asset IDs withou
   expect(existing.metadata).toEqual({prompt:'same artwork'});
 
   const conflictBytes=await page.evaluate(async()=>{
-    const zip=await MangaFlowBundle.createBundle({projects:[{title:'Should Not Import'}],characters:[],locations:[],props:[]},[
+    const zip=await MangaFlowBundle.createBundle({projects:[{title:'Should Not Import',comicPages:[{panels:[{id:'P1',imageAssetId:'idempotent-asset'}]}]}],characters:[],locations:[],props:[]},[
       {id:'idempotent-asset',projectId:'Idempotent ZIP QA',type:'image/png',name:'different.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'different artwork'},blob:new Blob(['different-image'],{type:'image/png'})}
     ]);
     return Array.from(new Uint8Array(await zip.arrayBuffer()));
