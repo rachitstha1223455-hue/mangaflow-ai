@@ -61,6 +61,12 @@ test('supports hour-long timelines without the former ten-minute render cap', ()
   assert.equal(V.duration(t),120);
 });
 
+test('reports timeline duration beyond the one-hour browser render limit', () => {
+  const t = V.addClip(V.createTimeline(), {startTime: 3600, duration: 10});
+  assert.equal(V.duration(t), 3610);
+  assert.equal(V.duration(t) > V.LIMITS.renderSeconds, true);
+});
+
 test('validates MP4 container structure instead of trusting a filename or MIME type', () => {
   const box=(type,payload=[])=>{
     const bytes=new Uint8Array(8+payload.length),view=new DataView(bytes.buffer);
