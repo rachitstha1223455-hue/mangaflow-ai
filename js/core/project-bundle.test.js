@@ -58,3 +58,10 @@ test('detects conflicting media content or metadata for an existing ID',async()=
  assert.equal(await B.assetsEqual(original,{...original,blob:new Blob(['different'],{type:'image/png'})}),false);
  assert.equal(await B.assetsEqual(original,{...original,metadata:{prompt:'sun'}}),false);
 });
+
+test('compares creation timestamps while treating metadata key order as equivalent',async()=>{
+ const original={id:'same-id',projectId:'demo',type:'image/png',name:'art.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{prompt:'moon',details:{style:'manhwa',ratio:'2:3'}},blob:new Blob(['same-bytes'],{type:'image/png'})};
+ const reordered={...original,metadata:{details:{ratio:'2:3',style:'manhwa'},prompt:'moon'},blob:new Blob(['same-bytes'],{type:'image/png'})};
+ assert.equal(await B.assetsEqual(original,reordered),true);
+ assert.equal(await B.assetsEqual(original,{...reordered,createdAt:'2026-11-29T11:00:00.000Z'}),false);
+});
