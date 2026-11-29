@@ -276,11 +276,11 @@
   }
   async function exportVideoWebM() {
     if(videoExportActive){videoStatus('A video export is already running.');return;}
-    videoExportActive=true;videoExportCancelRequested=false;
     const t=ensureTimeline(),duration=projectEnd(),canvas=$('videoCanvas');
     if(!t.clips.length||duration<=0){videoStatus('Add video clips before exporting.');return}
     if(duration>MangaFlowVideo.LIMITS.renderSeconds){videoStatus('This browser renderer supports timelines up to 60 minutes. Split longer projects into separate parts.');return}
     if(!canvas.captureStream||!global.MediaRecorder){videoStatus('This browser does not support canvas capture and MediaRecorder. Try a recent Chrome, Edge or Safari release.');return}
+    videoExportActive=true;videoExportCancelRequested=false;
     pauseVideoPreview();videoStatus('Preparing artwork and audio assets…');
     let stream=null,audioContext=null,recorder=null,raf=0;
     try {
