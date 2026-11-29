@@ -303,7 +303,7 @@
       const isMp4=(recorder.mimeType||mime||'').toLowerCase().includes('mp4'),extension=isMp4?'mp4':'webm';
       const chunks=[];recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
       const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error||new Error('Video recording failed.'))});
-      recorder.start(1000);const started=performance.now();
+      recorder.start(250);const started=performance.now();
       await new Promise((resolve,reject)=>{
         const frame=now=>{if(recorder.state!=='recording'){reject(new Error('The browser stopped recording unexpectedly.'));return}const elapsed=(now-started)/1000;drawVideoFrame(Math.min(duration,elapsed));videoStatus('Rendering '+extension.toUpperCase()+': '+Math.min(100,Math.round(elapsed/duration*100))+'%');if(elapsed>=duration){recorder.stop();resolve()}else raf=requestAnimationFrame(frame)};
         raf=requestAnimationFrame(frame);
