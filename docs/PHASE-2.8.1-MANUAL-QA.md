@@ -99,3 +99,21 @@ Expected: the app remains usable at the tested viewport. Browser storage quotas 
 - [ ] Any failures are fixed and the CI workflow passes on the final commit.
 
 Do not merge to `main`, publish the release or begin APK packaging until the release gate is complete. If a physical device is unavailable, record that check as **not tested**, not as passed.
+
+
+## 7. Image Prompt Studio — real image provider
+
+- [ ] Configure the image proxy endpoint and model in AI Settings; keep provider credentials on the server.
+- [ ] Generate a prompt using a scene and a character with locked visual details.
+- [ ] Generate artwork with each available aspect ratio: 16:9, 9:16, 1:1 and 3:4.
+- [ ] Confirm the provider accepts the requested dimensions; record any unsupported sizes rather than assuming compatibility.
+- [ ] Confirm the preview displays at its natural aspect ratio without mobile overflow.
+- [ ] Download the artwork and verify the filename extension matches its image format.
+- [ ] Save artwork to the current project and verify its metadata and Blob in IndexedDB.
+- [ ] Reload the app and confirm the saved asset remains available.
+- [ ] Regenerate with the same prompt; confirm a failed second request does not remove the previous preview.
+- [ ] Test missing endpoint/model, HTTP errors, malformed JSON, invalid base64, empty image data, non-image URL responses, failed image downloads and timeout.
+- [ ] Confirm Comic Studio can still generate and attach artwork using the same configured provider.
+- [ ] Export a portable ZIP and verify Image Prompt Studio assets are included.
+  
+Expected: actual artwork is returned by the configured provider, validated as an image, previewed, downloadable and saved through the existing IndexedDB storage layer. Provider dimension support and external connectivity must be recorded for the tested provider.

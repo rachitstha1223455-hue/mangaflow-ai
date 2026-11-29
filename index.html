@@ -32,6 +32,7 @@ button.secondary{background:#29324d;color:var(--text);border:1px solid var(--lin
 .comic-panels{grid-template-columns:repeat(12,minmax(0,1fr))}.comic-panel{grid-column:span 6;min-height:210px;position:relative;cursor:grab}.comic-panel img{width:100%;height:65%;object-fit:cover;border:1px solid #222;background:#ddd}.comic-panel .resize-grip{position:absolute;right:2px;bottom:2px;width:22px;height:22px;border:0;border-radius:4px;background:#28324d;color:#fff;cursor:ew-resize;padding:0;touch-action:none}.comic-art-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.comic-art-actions button{font-size:11px;padding:7px}.comic-page{width:100%;}.comic-export-note{font-size:12px;color:var(--muted)}
 .video-canvas-wrap{background:#080b13;border:1px solid var(--line);border-radius:12px;padding:8px;overflow:hidden}.video-canvas-wrap canvas{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#090d18}.video-clip{background:#11182b;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;overflow:hidden}.video-clip-bar{height:6px;background:var(--accent);border-radius:8px;margin-bottom:8px;min-width:4px}.video-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.video-fields label{margin:7px 0}.video-fields input,.video-fields select{padding:8px}.video-timeline-note{font-size:12px;color:var(--muted)}.audio-waveform{display:block;width:100%;height:64px;background:#0d1324;border:1px solid var(--line);border-radius:8px;margin:8px 0}
 .tag{display:inline-block;background:#293453;color:#cbd5ff;padding:3px 8px;border-radius:99px;font-size:11px;margin:2px}
+.image-studio-preview{display:block;width:100%;max-width:760px;max-height:70vh;height:auto;object-fit:contain;margin:12px auto;border:1px solid var(--line);border-radius:12px;background:#090d18}.image-studio-preview[hidden]{display:none}.image-studio-actions button:disabled{opacity:.45;cursor:not-allowed}.image-studio-note{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 @media(min-width:760px){.grid{grid-template-columns:repeat(3,1fr)}.wrap{padding-top:24px}.nav{position:sticky;top:66px;bottom:auto;justify-content:center;border:0;background:transparent;max-width:1100px;margin:auto}.nav button{flex:0 1 130px;background:#171c30;border:1px solid var(--line)}}
 </style>
 </head>
@@ -125,7 +126,8 @@ button.secondary{background:#29324d;color:var(--text);border:1px solid var(--lin
  <label>Aspect ratio</label><select id="ratio"><option>16:9 landscape</option><option>9:16 portrait</option><option>1:1 square</option><option>3:4 portrait</option></select>
  <label>Camera framing</label><select id="camera"><option>Cinematic wide shot</option><option>Medium shot</option><option>Close-up portrait</option><option>Extreme close-up</option><option>Over-the-shoulder shot</option><option>Low-angle dramatic shot</option></select>
  <div class="actions"><button onclick="makePrompt()">Generate image prompt</button></div></div>
- <div class="card"><p class="muted">Choose a scene from Scene Breakdown to prepare a continuity-aware artwork prompt. This builds prompts; it does not render images.</p><div class="actions"><button class="secondary" onclick="useSelectedSceneForPrompt()">Use selected scene</button></div><h3>Ready-to-copy prompt</h3><div class="output" id="promptOut">Your image prompt will appear here.</div><div class="actions"><button class="secondary" onclick="copyOut('promptOut')">Copy prompt</button></div></div>
+ <div class="card"><p class="muted">Choose a scene from Scene Breakdown to prepare a continuity-aware artwork prompt, then send it to your configured image-generation provider.</p><div class="actions"><button class="secondary" onclick="useSelectedSceneForPrompt()">Use selected scene</button></div><h3>Ready-to-copy prompt</h3><div class="output" id="promptOut">Your image prompt will appear here.</div><div class="actions"><button class="secondary" onclick="copyOut('promptOut')">Copy prompt</button></div></div>
+ <div class="card" id="imageGenerationCard"><h3>🎨 Generate finished artwork</h3><p class="muted">Uses the image endpoint and model saved in AI Settings. Provider support for individual dimensions may vary.</p><div class="actions image-studio-actions"><button id="generatePromptImageButton" onclick="generatePromptImage()">Generate image</button><button id="regeneratePromptImageButton" class="secondary" onclick="generatePromptImage()" disabled>Regenerate image</button><button id="downloadPromptImageButton" class="secondary" onclick="downloadPromptImage()" disabled>Download artwork</button><button id="savePromptImageButton" class="secondary" onclick="savePromptImage()" disabled>Save to project</button></div><div id="imageStatus" class="output" aria-live="polite">Configure an image-generation endpoint and model in AI Settings to begin.</div><img id="imagePreview" class="image-studio-preview" alt="Generated artwork preview" hidden><div id="imageAssetStatus" class="image-studio-note" aria-live="polite"></div></div>
 </section>
 
 <section class="page" id="comic">
@@ -193,6 +195,7 @@ const KEY='manhwaFlowAI_v1';
 let state=loadState(), lastStory='', lastScenes='', lastComic='', currentStoryPlan=null, scenePlan=[], activeSceneIndex=-1, comicPages=[], activeComicPageIndex=0, audioQueue=[], audioPlayIndex=-1, activeAudioUrl='', videoTimeline=MangaFlowVideo.createTimeline();
 const SETTINGS_KEY='manhwaFlowAI_settings_v1';
 let appSettings=loadSettings();
+let promptImageBlob=null,promptImageUrl='',promptImageGenerating=false,promptImageSaving=false;
 function loadSettings(){try{return MangaFlowAI.cleanConfig(JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}'))}catch(e){return MangaFlowAI.cleanConfig({})}}
 function saveSettings(){appSettings=MangaFlowAI.cleanConfig({mode:val('aiMode'),onlineEndpoint:val('onlineEndpoint'),onlineModel:val('onlineModel'),localEndpoint:val('localEndpoint')||MangaFlowAI.defaults.localEndpoint,localModel:val('localModel')||MangaFlowAI.defaults.localModel,ttsEndpoint:val('ttsEndpoint'),ttsModel:val('ttsModel'),ttsVoice:val('ttsVoice')||'alloy',imageEndpoint:val('imageEndpoint'),imageModel:val('imageModel')});localStorage.setItem(SETTINGS_KEY,JSON.stringify(appSettings));localStorage.setItem('manhwaFlowAI_language',val('appLanguage')||'en');const storyLanguage=document.getElementById('lang');if(storyLanguage)storyLanguage.value=(val('appLanguage')||'en')==='hi'?'Hindi':'English';document.getElementById('aiStatus').textContent='Settings saved on this device. No API key is stored.';}
 function renderSettings(){if(!document.getElementById('aiMode'))return;document.getElementById('aiMode').value=appSettings.mode;document.getElementById('onlineEndpoint').value=appSettings.onlineEndpoint;document.getElementById('onlineModel').value=appSettings.onlineModel;document.getElementById('localEndpoint').value=appSettings.localEndpoint;document.getElementById('localModel').value=appSettings.localModel;document.getElementById('imageEndpoint').value=appSettings.imageEndpoint||'';document.getElementById('imageModel').value=appSettings.imageModel||'';document.getElementById('ttsEndpoint').value=appSettings.ttsEndpoint||'';document.getElementById('ttsModel').value=appSettings.ttsModel||'';document.getElementById('ttsVoice').value=appSettings.ttsVoice||'alloy';document.getElementById('appLanguage').value=localStorage.getItem('manhwaFlowAI_language')||'en';}
@@ -289,6 +292,53 @@ function selectSceneForPrompt(index){if(!scenePlan[index])return;activeSceneInde
 function useSelectedSceneForPrompt(){if(activeSceneIndex<0||!scenePlan[activeSceneIndex]){alert('Choose Create artwork prompt on a scene first.');return}selectSceneForPrompt(activeSceneIndex)}
 function downloadScenePlan(){if(!scenePlan.length){alert('Generate a scene plan first.');return}downloadText('mangaflow-scene-plan.json',JSON.stringify({chapter:val('sceneChapterTitle'),scenes:scenePlan,exportedAt:new Date().toISOString()},null,2))}
 function makePrompt(){const scene=val('visualScene');if(!scene){alert('Describe your scene first.');return}let prompt;if(activeSceneIndex>=0&&scenePlan[activeSceneIndex]){prompt=MangaFlowScenes.makeVisualPrompt(scenePlan[activeSceneIndex],getSceneBible(),val('visualStyle'),val('ratio'))}else{const chars=state.characters.map(c=>c.id+': '+c.name+'. Appearance: '+c.description+'. LOCKED DETAILS: '+c.locked).join(String.fromCharCode(10));prompt='Create a polished '+val('visualStyle')+' illustration, '+val('ratio')+', '+val('camera')+'.'+String.fromCharCode(10,10)+'SCENE: '+scene+String.fromCharCode(10)+'CHARACTER REFERENCE: '+(val('visualChar')||'No named character supplied')+String.fromCharCode(10)+(chars?'CHARACTER DATABASE — preserve these designs exactly:'+String.fromCharCode(10)+chars:'')+String.fromCharCode(10,10)+'ART DIRECTION: clean confident line art, expressive faces, detailed environment, cinematic composition, controlled dramatic lighting, rich readable colors, professional webtoon finish.'+String.fromCharCode(10,10)+'CONTINUITY RULES: preserve character age, facial structure, hairstyle, eye color, body proportions, costume and identifying marks. Do not add unlisted characters or props. Keep anatomy natural and hands well formed.'+String.fromCharCode(10,10)+'NEGATIVE GUIDANCE: photorealism, 3D render, CGI, inconsistent costume, duplicate characters, extra limbs, distorted hands, random text, watermark, logo.'}document.getElementById('promptOut').textContent=prompt}
+
+function setPromptImageButtons(){
+ const generate=document.getElementById('generatePromptImageButton'),regenerate=document.getElementById('regeneratePromptImageButton'),download=document.getElementById('downloadPromptImageButton'),save=document.getElementById('savePromptImageButton');
+ if(generate)generate.disabled=promptImageGenerating;
+ if(regenerate)regenerate.disabled=promptImageGenerating||!promptImageBlob;
+ if(download)download.disabled=promptImageGenerating||!promptImageBlob;
+ if(save)save.disabled=promptImageGenerating||promptImageSaving||!promptImageBlob;
+}
+async function generatePromptImage(){
+ const prompt=document.getElementById('promptOut').textContent.trim(),status=document.getElementById('imageStatus');
+ if(!prompt||prompt==='Your image prompt will appear here.'){status.textContent='Generate an image prompt first.';return}
+ if(!appSettings.imageEndpoint||!appSettings.imageModel){status.textContent='Image provider is not configured. Open AI Settings and save an image endpoint and model.';return}
+ if(promptImageGenerating)return;
+ promptImageGenerating=true;setPromptImageButtons();status.textContent='Preparing image prompt…';
+ try{
+  const result=await MangaFlowAI.generateImage(prompt,appSettings,message=>{status.textContent=message},{ratio:val('ratio')});
+  const nextUrl=URL.createObjectURL(result.blob),preview=document.getElementById('imagePreview');
+  const previousUrl=promptImageUrl;
+  promptImageBlob=result.blob;promptImageUrl=nextUrl;preview.src=nextUrl;preview.hidden=false;
+  if(previousUrl)URL.revokeObjectURL(previousUrl);
+  document.getElementById('imageAssetStatus').textContent='Preview ready · '+result.blob.type+' · '+(result.blob.size/1024/1024).toFixed(2)+' MB · '+result.size;
+  status.textContent='Artwork generated successfully. Review the preview, then download it or save it to your project.';
+ }catch(error){status.textContent='Image generation failed: '+error.message}
+ finally{promptImageGenerating=false;setPromptImageButtons()}
+}
+function downloadPromptImage(){
+ if(!promptImageBlob)return;
+ const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
+ const extension=extensions[promptImageBlob.type]||'png';
+ downloadBlob('mangaflow-artwork-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+extension,promptImageBlob);
+}
+async function savePromptImage(){
+ if(!promptImageBlob||promptImageSaving)return;
+ const status=document.getElementById('imageStatus');
+ if(!window.MangaFlowStorage){status.textContent='Local asset storage is not available in this browser.';return}
+ promptImageSaving=true;setPromptImageButtons();status.textContent='Saving artwork to project…';
+ const assetId='prompt-art-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+ const projectId=val('projectName')||val('storyTitle')||'default';
+ const extension=({'image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'})[promptImageBlob.type]||'png';
+ try{
+  await MangaFlowStorage.putAsset({id:assetId,projectId,blob:promptImageBlob,type:promptImageBlob.type,name:'mangaflow-generated-artwork.'+extension,metadata:{source:'Image Prompt Studio',prompt:document.getElementById('promptOut').textContent,aspectRatio:val('ratio'),visualStyle:val('visualStyle'),camera:val('camera'),character:val('visualChar'),createdAt:new Date().toISOString()}});
+  document.getElementById('imageAssetStatus').textContent='Saved asset '+assetId+' · Project: '+projectId;
+  status.textContent='Artwork saved to project. It is stored in this browser’s IndexedDB and can be included in a portable ZIP backup.';
+ }catch(error){status.textContent='Could not save artwork: '+error.message}
+ finally{promptImageSaving=false;setPromptImageButtons()}
+}
+
 function ensureComicPage(){if(!comicPages.length)comicPages=[MangaFlowComic.createPage(val('comicTitle')||'Comic page 1',val('comicChapter'),1,[])];activeComicPageIndex=Math.max(0,Math.min(activeComicPageIndex,comicPages.length-1));return comicPages[activeComicPageIndex]}
 function addComicPage(){comicPages.push(MangaFlowComic.createPage('Comic page '+(comicPages.length+1),val('comicChapter'),comicPages.length+1,[]));activeComicPageIndex=comicPages.length-1;renderComic();document.getElementById('comicStatus').textContent='New page created.'}
 function updateComicPage(field,value){const page=ensureComicPage();if(['title','chapter','layout'].includes(field))page[field]=String(value).slice(0,160);if(field==='layout'){page.panels.forEach((p,i)=>p.span=value==='single'?12:(value==='wide-top'&&i===0?12:6))}renderComic()}

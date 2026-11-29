@@ -102,39 +102,86 @@
     return { engine: selected.name, reply: result };
   }
 
-  async function generateImage(prompt, settings, onStatus) {
+  function detectImageType(bytes) {
+    if (bytes.length >= 8 && bytes[0]===137 && bytes[1]===80 && bytes[2]===78 && bytes[3]===71 && bytes[4]===13 && bytes[5]===10 && bytes[6]===26 && bytes[7]===10) return 'image/png';
+    if (bytes.length >= 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255) return 'image/jpeg';
+    if (bytes.length >= 6 && String.fromCharCode(...bytes.slice(0,6)).match(/^GIF8[79]a$/)) return 'image/gif';
+    if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4))==='RIFF' && String.fromCharCode(...bytes.slice(8,12))==='WEBP') return 'image/webp';
+    if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(4,12)).includes('avif')) return 'image/avif';
+    return '';
+  }
+  async function validateImageBlob(blob) {
+    if (!blob || typeof blob.size!=='number' || blob.size<=0) throw new Error('Image provider returned an empty image.');
+    if (blob.size > 50*1024*1024) throw new Error('Generated image exceeds the 50 MB storage limit.');
+    const declared=String(blob.type||'').split(';')[0].trim().toLowerCase();
+    if (declared && !declared.startsWith('image/')) throw new Error('Image provider returned an unsupported content type.');
+    const bytes=new Uint8Array(await blob.slice(0,32).arrayBuffer());
+    const detected=detectImageType(bytes);
+    if (!detected) throw new Error('Image response was invalid or used an unsupported image format.');
+    return new Blob([blob],{type:detected});
+  }
+  async function generateImage(prompt, settings, onStatus, options) {
     const config = cleanConfig(settings);
+    const text=String(prompt||'').trim();
+    if (!text) throw new Error('Create an image prompt before generating artwork.');
     if (!config.imageEndpoint || !config.imageModel) throw new Error('Configure an image-generation proxy endpoint and model in AI Settings first.');
+    const sizes = {
+      '16:9 landscape':'1536x1024',
+      '9:16 portrait':'1024x1536',
+      '1:1 square':'1024x1024',
+      '3:4 portrait':'1024x1365'
+    };
+    const ratio=options&&sizes[options.ratio]?options.ratio:'9:16 portrait';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(config.timeoutMs, 90000));
     try {
-      if (typeof onStatus === 'function') onStatus('Sending artwork prompt to image provider…');
+      if (typeof onStatus === 'function') onStatus('Connecting to image provider…');
       const response = await fetch(endpointUrl(config.imageEndpoint), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: config.imageModel, prompt: String(prompt || ''),
-          n: 1, size: '1024x1536', response_format: 'b64_json' }),
+        body: JSON.stringify({ model: config.imageModel, prompt: text, n: 1, size: sizes[ratio], response_format: 'b64_json' }),
         signal: controller.signal
       });
-      const payload = await response.json().catch(() => ({}));
+      let payload;
+      try { payload=await response.json(); }
+      catch (_) { throw new Error('Image provider returned invalid JSON.'); }
       if (!response.ok) {
-        const detail = payload.error && (payload.error.message || payload.error) || payload.message || ('HTTP ' + response.status);
-        throw new Error(String(detail));
+        const detail = payload && payload.error && (payload.error.message || payload.error) || payload && payload.message || ('HTTP ' + response.status);
+        throw new Error(String(detail).slice(0,500));
       }
-      const item = payload.data && payload.data[0];
-      if (item && item.b64_json) {
-        const binary = atob(item.b64_json);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        return { blob: new Blob([bytes], { type: 'image/png' }), engine: 'Image provider' };
+      const item=payload&&Array.isArray(payload.data)&&payload.data[0];
+      if (!item || typeof item!=='object') throw new Error('Image provider response did not contain image data.');
+      let blob;
+      if (typeof item.b64_json==='string' && item.b64_json.trim()) {
+        try {
+          const encoded=item.b64_json.trim();
+          if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error('invalid base64');
+          const binary=atob(encoded);
+          if (!binary.length) throw new Error('empty image');
+          const bytes=new Uint8Array(binary.length);
+          for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+          const mime=detectImageType(bytes);
+          if (!mime) throw new Error('unsupported image data');
+          blob=new Blob([bytes],{type:mime});
+        } catch (_) { throw new Error('Image provider returned malformed or unsupported base64 image data.'); }
+      } else if (typeof item.url==='string' && item.url.trim()) {
+        let imageUrl;
+        try { imageUrl=new URL(item.url); } catch (_) { throw new Error('Image provider returned an invalid image URL.'); }
+        if (!['http:','https:'].includes(imageUrl.protocol) || imageUrl.username || imageUrl.password) throw new Error('Image provider returned an unsafe image URL.');
+        if (typeof onStatus === 'function') onStatus('Receiving generated image…');
+        const imageResponse=await fetch(imageUrl.href,{signal:controller.signal});
+        if (!imageResponse.ok) throw new Error('Generated image could not be downloaded (HTTP '+imageResponse.status+').');
+        const contentType=imageResponse.headers&&imageResponse.headers.get?imageResponse.headers.get('content-type')||'':'';
+        if (contentType && !contentType.toLowerCase().startsWith('image/')) throw new Error('Image URL returned an unsupported content type.');
+        blob=await imageResponse.blob();
+        if (!blob.type && contentType) blob=new Blob([blob],{type:contentType.split(';')[0]});
+      } else {
+        throw new Error('Image provider response must include data[0].b64_json or data[0].url.');
       }
-      if (item && item.url) {
-        const imageResponse = await fetch(item.url, { signal: controller.signal });
-        if (!imageResponse.ok) throw new Error('Image URL could not be downloaded. Configure your proxy to return b64_json to avoid cross-origin restrictions.');
-        return { blob: await imageResponse.blob(), engine: 'Image provider' };
-      }
-      throw new Error('Image provider response must include data[0].b64_json or data[0].url.');
+      if (typeof onStatus === 'function') onStatus('Validating generated artwork…');
+      blob=await validateImageBlob(blob);
+      return {blob,engine:'Image provider',size:sizes[ratio],ratio};
     } catch (error) {
-      if (error.name === 'AbortError') throw new Error('Image generation timed out.');
+      if (error.name === 'AbortError') throw new Error('Image generation timed out. Check your connection and try again.');
       throw error;
     } finally { clearTimeout(timer); }
   }

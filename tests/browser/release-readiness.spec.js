@@ -386,3 +386,89 @@ test('real FFmpeg WebAssembly converts WebM to a playable MP4 (opt-in)', async (
   expect(playback.width).toBeGreaterThan(0);
   expect(playback.height).toBeGreaterThan(0);
 });
+
+
+const testPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=';
+async function configureImageProvider(page, endpoint='https://image.example/v1/images/generations') {
+  await page.addInitScript(({endpoint})=>localStorage.setItem('manhwaFlowAI_settings_v1',JSON.stringify({
+    mode:'online',onlineEndpoint:'',onlineModel:'',imageEndpoint:endpoint,imageModel:'mock-image-model',
+    timeoutMs:5000
+  })),{endpoint});
+}
+test('Image Prompt Studio generates a preview, downloads artwork and persists it in IndexedDB', async ({page}) => {
+  let requestBody;
+  await configureImageProvider(page);
+  await page.route('https://image.example/**',async route=>{
+    requestBody=route.request().postDataJSON();
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{b64_json:testPng}]})});
+  });
+  await page.goto('/');
+  await page.locator('[data-page="prompts"]').click();
+  await page.locator('#visualScene').fill('A lone hero overlooking a moonlit city.');
+  await page.locator('#ratio').selectOption('16:9 landscape');
+  await page.getByRole('button',{name:'Generate image prompt'}).click();
+  await page.getByRole('button',{name:'Generate image',exact:true}).click();
+  await expect(page.locator('#imagePreview')).toBeVisible();
+  await expect(page.locator('#downloadPromptImageButton')).toBeEnabled();
+  expect(requestBody.model).toBe('mock-image-model');
+  expect(requestBody.prompt).toContain('moonlit city');
+  expect(requestBody.size).toBe('1536x1024');
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#downloadPromptImageButton').click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^mangaflow-artwork-.*\.png$/);
+  await page.locator('#projectName').count().catch(()=>{});
+  await page.locator('#savePromptImageButton').click();
+  await expect(page.locator('#imageStatus')).toContainText('Artwork saved to project');
+  const saved=await page.evaluate(async()=>{
+    const assets=await MangaFlowStorage.listAllAssets();
+    const asset=assets.find(item=>item.metadata&&item.metadata.source==='Image Prompt Studio');
+    return asset?{type:asset.type,size:asset.blob.size,projectId:asset.projectId}:null;
+  });
+  expect(saved).toMatchObject({type:'image/png',projectId:'default'});
+  await page.reload();
+  const restored=await page.evaluate(async()=>{
+    const assets=await MangaFlowStorage.listAllAssets();
+    return assets.some(item=>item.metadata&&item.metadata.source==='Image Prompt Studio');
+  });
+  expect(restored).toBe(true);
+});
+test('Image Prompt Studio keeps the previous preview when a later generation fails', async ({page}) => {
+  await configureImageProvider(page);
+  let count=0;
+  await page.route('https://image.example/**',async route=>{
+    count++;
+    if(count===1) await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{b64_json:testPng}]})});
+    else await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'Mock provider unavailable'}})});
+  });
+  await page.goto('/');
+  await page.locator('[data-page="prompts"]').click();
+  await page.locator('#visualScene').fill('A hero in a forest.');
+  await page.getByRole('button',{name:'Generate image prompt'}).click();
+  await page.getByRole('button',{name:'Generate image',exact:true}).click();
+  await expect(page.locator('#imagePreview')).toBeVisible();
+  const previous=await page.locator('#imagePreview').getAttribute('src');
+  await page.getByRole('button',{name:'Regenerate image'}).click();
+  await expect(page.locator('#imageStatus')).toContainText('Mock provider unavailable');
+  await expect(page.locator('#imagePreview')).toBeVisible();
+  expect(await page.locator('#imagePreview').getAttribute('src')).toBe(previous);
+});
+test('Image Prompt Studio reports missing provider settings without crashing', async ({page}) => {
+  await page.addInitScript(()=>localStorage.setItem('manhwaFlowAI_settings_v1',JSON.stringify({imageEndpoint:'',imageModel:''})));
+  await page.goto('/');
+  await page.locator('[data-page="prompts"]').click();
+  await page.locator('#visualScene').fill('A quiet village at dawn.');
+  await page.getByRole('button',{name:'Generate image prompt'}).click();
+  await page.getByRole('button',{name:'Generate image',exact:true}).click();
+  await expect(page.locator('#imageStatus')).toContainText('not configured');
+  await expect(page.locator('#downloadPromptImageButton')).toBeDisabled();
+});
+test('Image Prompt Studio fits a 390px mobile viewport without horizontal overflow', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.locator('[data-page="prompts"]').click();
+  await expect(page.locator('#generatePromptImageButton')).toBeVisible();
+  const dimensions=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,preview:document.querySelector('#imageGenerationCard').getBoundingClientRect().width}));
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+2);
+  expect(dimensions.preview).toBeLessThanOrEqual(390);
+});
