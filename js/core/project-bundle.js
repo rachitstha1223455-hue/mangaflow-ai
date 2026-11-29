@@ -38,7 +38,9 @@
         if (typeof value === 'string' && value.trim()) projectIds.add(value.trim());
       }
     }
-    return (Array.isArray(assets) ? assets : []).filter(asset => asset && asset.id && asset.blob && projectIds.has(String(asset.projectId || 'default')));
+    const referenced = referencedAssetIds(state);
+    return (Array.isArray(assets) ? assets : []).filter(asset => asset && asset.id && asset.blob &&
+      (projectIds.has(String(asset.projectId || 'default')) || referenced.has(String(asset.id))));
   }
   async function createBundle(state, assets) {
     const list=assetsForState(state, assets);

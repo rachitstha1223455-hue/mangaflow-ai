@@ -101,3 +101,14 @@ test('rejects imported bundles whose manifest omits a referenced asset',async()=
  // use the public validator to assert the same import invariant directly.
  assert.throws(()=>B.validateAssetReferences(manifest.state,[]),/references missing media assets/);
 });
+
+test('keeps explicitly referenced media even when its legacy projectId differs',async()=>{
+ const state={projects:[{title:'Bundle QA',comicPages:[{panels:[{imageAssetId:'legacy-art'}]}]}]};
+ const assets=[
+  {id:'legacy-art',projectId:'QA',blob:new Blob(['referenced'])},
+  {id:'unrelated-art',projectId:'Other',blob:new Blob(['unrelated'])}
+ ];
+ const bundle=await B.createBundle(state,assets);
+ const result=await B.readBundle(bundle);
+ assert.deepEqual(result.assets.map(asset=>asset.id),['legacy-art']);
+});
