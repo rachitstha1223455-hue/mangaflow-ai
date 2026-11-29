@@ -128,6 +128,30 @@ test('JSON backup export and import round-trip current project metadata', async 
   expect(restored.projects[0].story).toBe('Backup text');
 });
 
+test('IndexedDB quota errors are surfaced and failed assets are not stored', async ({ page }) => {
+  await page.goto('/');
+  const result=await page.evaluate(async()=>{
+    const originalPut=IDBObjectStore.prototype.put;
+    let message='',name='';
+    try{
+      IDBObjectStore.prototype.put=function(){
+        throw new DOMException('Simulated storage quota exceeded','QuotaExceededError');
+      };
+      await MangaFlowStorage.putAsset({id:'quota-failed-asset',projectId:'Quota QA',blob:new Blob(['quota-test'],{type:'image/png'}),type:'image/png',name:'quota.png'});
+    }catch(error){
+      message=error.message;
+      name=error.name;
+    }finally{
+      IDBObjectStore.prototype.put=originalPut;
+    }
+    const stored=await MangaFlowStorage.getAsset('quota-failed-asset');
+    return {message,name,stored:!!stored};
+  });
+  expect(result.name).toBe('QuotaExceededError');
+  expect(result.message).toContain('Simulated storage quota exceeded');
+  expect(result.stored).toBe(false);
+});
+
 test('large artwork and audio blobs survive a browser restart in IndexedDB', async ({ page, browserName }) => {
   test.skip(browserName==='webkit','Large IndexedDB Blob persistence is exercised on Chromium and Firefox CI; WebKit Linux has known transaction instability.');
   await page.goto('/');
