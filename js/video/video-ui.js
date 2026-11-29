@@ -331,7 +331,7 @@
       if(!isMp4){
         videoStatus('This browser records WebM. Loading the optional FFmpeg WebAssembly converter to create MP4 (first use downloads about 30 MB)…');
         try{blob=await convertWebMToMp4(blob);if(videoExportCancelRequested)throw new Error('Export cancelled by user.');finalExtension='mp4';conversionNote='WebM was converted to MP4 locally in your browser using FFmpeg WebAssembly.'}
-        catch(error){conversionNote='MP4 conversion was unavailable: '+error.message+' The original WebM was saved instead.'}
+        catch(error){if(videoExportCancelRequested)throw error;conversionNote='MP4 conversion was unavailable: '+error.message+' The original WebM was saved instead.'}
       }
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mangaflow-video.'+finalExtension;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       videoStatus('Export complete: '+finalExtension.toUpperCase()+' video ('+(blob.size/1024/1024).toFixed(1)+' MB). Audio tracks included: '+scheduled+'. '+conversionNote);
