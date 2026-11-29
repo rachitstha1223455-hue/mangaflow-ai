@@ -245,7 +245,7 @@ test('video export can be cancelled and a later export still succeeds', async ({
   const downloadPromise=page.waitForEvent('download',{timeout:20000});
   await page.getByRole('button',{name:'Export MP4 / WebM'}).click();
   const download=await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
   expect(fs.readFileSync(await download.path()).length).toBeGreaterThan(1000);
 });
 
