@@ -3,6 +3,32 @@ const assert=require('node:assert/strict');
 global.window=global;
 require('./project-bundle.js');
 const B=global.MangaFlowBundle;
+function crc32(bytes){
+ let crc=0xffffffff;
+ for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc&1)?(crc>>>1)^0xedb88320:crc>>>1;}
+ return (crc^0xffffffff)>>>0;
+}
+function makeStoredZip(entries){
+ const local=[],central=[];let offset=0;
+ for(const entry of entries){
+  const name=new TextEncoder().encode(entry.name),data=entry.bytes,crc=crc32(data);
+  const header=new Uint8Array(30+name.length),hv=new DataView(header.buffer);
+  hv.setUint32(0,0x04034b50,true);hv.setUint16(4,20,true);hv.setUint16(6,0,true);hv.setUint16(8,0,true);
+  hv.setUint32(14,crc,true);hv.setUint32(18,data.length,true);hv.setUint32(22,data.length,true);
+  hv.setUint16(26,name.length,true);hv.setUint16(28,0,true);header.set(name,30);local.push(header,data);
+  const record=new Uint8Array(46+name.length),cv=new DataView(record.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+  cv.setUint16(8,0,true);cv.setUint16(10,0,true);cv.setUint32(16,crc,true);
+  cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);
+  cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);
+  cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);
+  cv.setUint32(42,offset,true);record.set(name,46);central.push(record);offset+=header.length+data.length;
+ }
+ const centralSize=central.reduce((sum,item)=>sum+item.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);
+ ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+ return new Blob([...local,...central,end],{type:'application/zip'});
+}
 test('round-trips project metadata and binary media in a portable ZIP',async()=>{
  const state={projects:[{title:'Demo',comicPages:[{panels:[{imageAssetId:'image-1'}]}]}]};
  const assets=[{id:'image-1',projectId:'Demo',type:'image/png',name:'art.png',createdAt:'2026-11-29T10:00:00.000Z',metadata:{source:'Image Prompt Studio',prompt:'A moonlit city',aspectRatio:'2:3 portrait'},blob:new Blob(['binary-art'])},{id:'audio-1',type:'audio/mpeg',name:'voice.mp3',blob:new Blob(['binary-audio'])}];
@@ -81,27 +107,28 @@ test('rejects project backups with missing comic, audio, or video media referenc
  const state={projects:[{title:'Demo',comicPages:[{panels:[{imageAssetId:'missing-image'}]}],audioQueue:[{audioAssetId:'missing-audio'}],videoTimeline:{clips:[{imageAssetId:'missing-clip'}],audioTracks:[{audioAssetId:'missing-track'}]}}]};
  await assert.rejects(()=>B.createBundle(state,[]),/references missing media assets/);
 });
-test('rejects imported bundles whose manifest omits a referenced asset',async()=>{
- const zip=await B.createBundle({projects:[]},[]);
- const bytes=new Uint8Array(await zip.arrayBuffer());
- const marker=new TextEncoder().encode('"projects":[]');
- let offset=-1;
- for(let i=0;i<=bytes.length-marker.length;i++){if(marker.every((b,j)=>bytes[i+j]===b)){offset=i;break;}}
- assert.notEqual(offset,-1);
- const malformed=bytes.slice();
- const replacement=new TextEncoder().encode('"projects":[{"title":"Demo","comicPages":[{"panels":[{"imageAssetId":"missing"}]}]}]');
- const start=offset-('"projects":[]'.length-marker.length);
- const manifestStart=30+'mangaflow-bundle.json'.length;
- const manifestLength=new DataView(malformed.buffer).getUint32(18,true);
- const manifest=JSON.parse(new TextDecoder().decode(malformed.slice(manifestStart,manifestStart+manifestLength)));
+test('readBundle rejects a valid ZIP whose manifest references omitted media',async()=>{
+ const valid=await B.createBundle({projects:[]},[]);
+ const bytes=new Uint8Array(await valid.arrayBuffer()),entries=[];
+ let offset=0;
+ while(offset+4<=bytes.length){
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(view.getUint32(offset,true)!==0x04034b50)break;
+  const nameLength=view.getUint16(offset+26,true),extraLength=view.getUint16(offset+28,true);
+  const size=view.getUint32(offset+18,true),nameStart=offset+30;
+  const name=new TextDecoder().decode(bytes.slice(nameStart,nameStart+nameLength));
+  const dataStart=nameStart+nameLength+extraLength;
+  entries.push({name,bytes:bytes.slice(dataStart,dataStart+size)});
+  offset=dataStart+size;
+ }
+ const manifestEntry=entries.find(entry=>entry.name==='mangaflow-bundle.json');
+ assert.ok(manifestEntry,'fixture contains a bundle manifest');
+ const manifest=JSON.parse(new TextDecoder().decode(manifestEntry.bytes));
  manifest.state={projects:[{title:'Demo',comicPages:[{panels:[{imageAssetId:'missing'}]}]}]};
- const encoded=new TextEncoder().encode(JSON.stringify(manifest));
- const rebuilt=await B.createBundle({projects:[]},[]);
- // Rebuild a valid ZIP then replace its manifest with a same-length payload is not required:
- // use the public validator to assert the same import invariant directly.
- assert.throws(()=>B.validateAssetReferences(manifest.state,[]),/references missing media assets/);
+ manifestEntry.bytes=new TextEncoder().encode(JSON.stringify(manifest));
+ const malformed=makeStoredZip(entries);
+ await assert.rejects(()=>B.readBundle(malformed),/references missing media assets: missing/);
 });
-
 test('keeps explicitly referenced media even when its legacy projectId differs',async()=>{
  const state={projects:[{title:'Bundle QA',comicPages:[{panels:[{imageAssetId:'legacy-art'}]}]}]};
  const assets=[
